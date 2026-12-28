@@ -123,12 +123,18 @@ def _load_model():
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        if torch.backends.mps.is_available():
+            device, dtype = "mps", torch.float16
+        elif torch.cuda.is_available():
+            device, dtype = "cuda", torch.float16
+        else:
+            device, dtype = "cpu", "auto"
+
         _tokenizer = AutoTokenizer.from_pretrained(settings.MODEL_ID)
         _model = AutoModelForCausalLM.from_pretrained(
             settings.MODEL_ID,
-            torch_dtype=torch.float32,
-            device_map="auto",
-        )
+            dtype=dtype,
+        ).to(device)
         _model.eval()
     return _model, _tokenizer
 
