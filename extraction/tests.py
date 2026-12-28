@@ -6,7 +6,7 @@ from .services import ModelOutput, clean_points
 CHECKLIST = ["number_of_pages", "features", "deadline", "budget"]
 
 
-@override_settings(MODEL_ENABLED=False)
+@override_settings(GROQ_API_KEY="")
 class ExtractApiTests(SimpleTestCase):
     def setUp(self):
         self.client = APIClient()

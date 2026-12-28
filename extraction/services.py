@@ -1,4 +1,4 @@
-"""Step 3 extraction: SLM call, quote verification and deterministic fallback.
+"""Step 3 extraction: Groq Qwen call, quote verification and fallback.
 
 Missing is computed here from the checklist, not trusted to the model:
 a checklist item is Missing when no Confirmed/Unclear point covers it.
@@ -6,6 +6,7 @@ a checklist item is Missing when no Confirmed/Unclear point covers it.
 
 import json
 import logging
+import urllib.request
 
 from django.conf import settings
 from pydantic import BaseModel, ValidationError
@@ -42,26 +43,21 @@ class ModelOutput(BaseModel):
     unclear: list[Point] = []
 
 
-_model = None
-_tokenizer = None
-
-
 def extract(request_text, project_type, checklist):
     """Return the API response dict. Never raises."""
     if not request_text.strip():
         return _result([], [], checklist, fallback_used=False)
-    if not settings.MODEL_ENABLED:
+    if not settings.GROQ_API_KEY:
         return _result([], [], checklist, fallback_used=True)
 
-    for attempt in range(2):  # one retry, then fallback
-        try:
-            raw = _generate(request_text, project_type, checklist)
-            output = ModelOutput.model_validate(_parse_json(raw))
-            confirmed, unclear = clean_points(output, request_text, checklist)
-            return _result(confirmed, unclear, checklist, fallback_used=False)
-        except Exception:
-            logger.exception("Extraction attempt %s failed", attempt + 1)
-    return _result([], [], checklist, fallback_used=True)
+    try:
+        raw = _generate(request_text, project_type, checklist)
+        output = ModelOutput.model_validate(_parse_json(raw))
+        confirmed, unclear = clean_points(output, request_text, checklist)
+        return _result(confirmed, unclear, checklist, fallback_used=False)
+    except Exception:
+        logger.exception("Groq extraction failed")
+        return _result([], [], checklist, fallback_used=True)
 
 
 def clean_points(output, request_text, checklist):
@@ -96,7 +92,7 @@ def _result(confirmed, unclear, checklist, fallback_used):
         "unclear": unclear,
         "missing": missing,
         "meta": {
-            "model": settings.MODEL_ID.rsplit("/", 1)[-1],
+            "model": settings.GROQ_MODEL,
             "fallback_used": fallback_used,
         },
     }
@@ -117,44 +113,25 @@ def _parse_json(raw):
     return json.loads(text[start : end + 1])
 
 
-def _load_model():
-    global _model, _tokenizer
-    if _model is None:
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        if torch.backends.mps.is_available():
-            device, dtype = "mps", torch.float16
-        elif torch.cuda.is_available():
-            device, dtype = "cuda", torch.float16
-        else:
-            device, dtype = "cpu", "auto"
-
-        _tokenizer = AutoTokenizer.from_pretrained(settings.MODEL_ID)
-        _model = AutoModelForCausalLM.from_pretrained(
-            settings.MODEL_ID,
-            dtype=dtype,
-        ).to(device)
-        _model.eval()
-    return _model, _tokenizer
-
-
 def _generate(request_text, project_type, checklist):
-    import torch
-
-    model, tokenizer = _load_model()
-    messages = build_messages(request_text, project_type, checklist)
-    prompt = tokenizer.apply_chat_template(
-        messages, tokenize=False, add_generation_prompt=True
+    """Call Groq's OpenAI-compatible chat API and return the JSON text."""
+    payload = {
+        "model": settings.GROQ_MODEL,
+        "messages": build_messages(request_text, project_type, checklist),
+        "temperature": 0,
+        "max_completion_tokens": settings.MAX_NEW_TOKENS,
+        "response_format": {"type": "json_object"},
+        "reasoning_format": "hidden",
+    }
+    request = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
     )
-    inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
-    with torch.no_grad():
-        generated = model.generate(
-            **inputs,
-            max_new_tokens=settings.MAX_NEW_TOKENS,
-            do_sample=False,
-            pad_token_id=tokenizer.eos_token_id,
-        )
-    return tokenizer.decode(
-        generated[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True
-    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    return data["choices"][0]["message"]["content"]

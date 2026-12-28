@@ -2,7 +2,3 @@ django>=5.0,<6.0
 djangorestframework>=3.15,<4.0
 gunicorn>=22.0,<24.0
 pydantic>=2.7,<3.0
-torch>=2.3
-transformers>=4.44
-accelerate>=0.33
-huggingface_hub>=0.24

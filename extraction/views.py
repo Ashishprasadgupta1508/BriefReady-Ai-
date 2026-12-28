@@ -11,8 +11,8 @@ def health(request):
     return Response(
         {
             "status": "ok",
-            "model": settings.MODEL_ID.rsplit("/", 1)[-1],
-            "model_enabled": settings.MODEL_ENABLED,
+            "model": settings.GROQ_MODEL,
+            "model_enabled": bool(settings.GROQ_API_KEY),
         }
     )
 

@@ -28,7 +28,9 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
 }
 
-
-MODEL_ENABLED = os.environ.get("MODEL_ENABLED", "false").lower() == "true"
-MODEL_ID = os.environ.get("MODEL_ID", "Qwen/Qwen2.5-3B-Instruct")
+# Step 3 model settings. Django runs on Render; the Qwen model runs on
+# Groq's free API, so no model weights are loaded into Render's memory.
+# Without GROQ_API_KEY the service returns the deterministic fallback.
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 MAX_NEW_TOKENS = int(os.environ.get("MAX_NEW_TOKENS", "700"))
