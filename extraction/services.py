@@ -6,6 +6,7 @@ a checklist item is Missing when no Confirmed/Unclear point covers it.
 
 import json
 import logging
+import urllib.error
 import urllib.request
 
 from django.conf import settings
@@ -129,9 +130,16 @@ def _generate(request_text, project_type, checklist):
         headers={
             "Authorization": f"Bearer {settings.GROQ_API_KEY}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Groq/Cloudflare rejects urllib's default Python user agent.
+            "User-Agent": "BriefReady-Step3/1.0",
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Groq HTTP {error.code}: {body[:500]}") from error
     return data["choices"][0]["message"]["content"]
