@@ -117,8 +117,6 @@ def _result(confirmed, unclear, checklist, fallback_used):
         for m in missing
     ]
     return {
-        # Bappy's Spring Boot contract reads items; the grouped fields below
-        # keep our original API and Postman checks working.
         "items": items,
         "confirmed": confirmed,
         "unclear": unclear,
