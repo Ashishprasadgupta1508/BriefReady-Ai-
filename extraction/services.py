@@ -88,7 +88,38 @@ def _result(confirmed, unclear, checklist, fallback_used):
         for item in checklist
         if item not in covered
     ]
+    items = [
+        {
+            "category": p["checklist_item"] or "Requirement",
+            "requirement": p["point"],
+            "status": "CONFIRMED",
+            "quote": p["quote"],
+            "reason": "Explicitly stated by the client.",
+        }
+        for p in confirmed
+    ] + [
+        {
+            "category": p["checklist_item"] or "Clarity",
+            "requirement": p["point"],
+            "status": "UNCLEAR",
+            "quote": p["quote"],
+            "reason": "Needs clarification from the client.",
+        }
+        for p in unclear
+    ] + [
+        {
+            "category": "Checklist",
+            "requirement": m["checklist_item"],
+            "status": "MISSING",
+            "quote": None,
+            "reason": "Not mentioned in the client request.",
+        }
+        for m in missing
+    ]
     return {
+        # Bappy's Spring Boot contract reads items; the grouped fields below
+        # keep our original API and Postman checks working.
+        "items": items,
         "confirmed": confirmed,
         "unclear": unclear,
         "missing": missing,
